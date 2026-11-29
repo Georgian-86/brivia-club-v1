@@ -21,6 +21,7 @@ import '../styles/mobile-app.css';
 import '../styles/skeleton.css';
 import '../styles/aura-theme.css';
 import '../styles/handoff.css';
+import { createSignedUrlStore, collectMedia, restoreMedia, CHAT_MEDIA_TTL_SECONDS, CHAT_MEDIA_REFRESH_MS } from './chat-media.js';
 import { supabase, compressImageOnly, rowToProfile, saveProfile, isPresetCoverUrl, onboardingStatus, sendSignal, fetchSignalQuota, isRateLimited, isStorageImageUrl, withoutCredentials, uploadMessageAttachment, removeMessageAttachment, uploadCommunityPostImage, removeCommunityPostImage, ImageProcessingError, PHOTO_ERROR_MESSAGE, PHOTO_FRAMER_ERROR, compressAttachmentFiles, attachmentKind, reportMember, setSensitiveConsent, fetchSensitiveConsentAt, fetchMyInterests, fetchInterestNodes, addMemberInterest, isMissingFunction, touchPresence, connectionPresence, setPresenceVisible, myPresenceVisible, setMemberInterests, uploadResume, removeResume, resumeSignedUrl, resumeInfo, clearResumePath, searchPlaces, setHomeCity, setHomeLocation, listEvents, setEventRsvp, setCompanionDefault, myEventPrefs, eventCompanions, saveMemberEvent, cancelMemberEvent, deleteMemberEvent, uploadEventImage, removeEventImages, setEventInterest, setEventBrochure, uploadEventBrochure, removeEventBrochures, companionEvents, companionDeck, companionSwipe, companionQuota, createPaymentOrder, verifyPayment, sendEventTicket, editMessage, unsendMessage, deleteMessageForMe, reactToMessage, messageReactionsFor, myCompanionMatches, markCompanionMatchSeen, sendConnectRequest, setNearbyEnabled, myNearbySetting, nearbyPulse, nearbyClear, myNearbyAlerts, setNearbyMuted, nearbyDiscover, nearbyPass, nearbyConnect, myNearbyMatches, myNotifications, markNotificationsRead, dismissNotification, setNearbyRadius, savePushSubscription, deletePushSubscription, sendPendingPush, sendMessagePush, searchCompanies, searchCompanyDirectory, companyLogoUrl, addCompany, setMyWork, memberWork, uploadCompanyLogo, markMessagesDelivered, markConversationRead, markChatSeen, myChatSeen, setReadReceipts, myReadReceipts, chatPeopleSearch } from './supabase.js';
 import { locateOnce, fallbackCopy } from './geo-locate.js';
 import { areaChangeMessage, AREA_HELPER, AREA_NO_MATCH } from './area-change.js';
@@ -511,27 +512,36 @@ const attachmentFromRow = (message) => (message.attachment_path || message.attac
   kind: message.message_type || ((message.attachment_mime || '').startsWith('video/') ? 'video' : 'document'),
   size: Number(message.attachment_size) || 0,
 } : null);
-// Signed URLs for private chat media: one per path per session, refreshed before they expire.
-const SIGNED_URL_TTL_SECONDS = 3600;
-const SIGNED_URL_REFRESH_MS = 5 * 60 * 1000;
-const signedAttachmentUrls = new Map(); // path -> { url, expiresAt } | { failedAt }
+// Signed URLs for private chat media (D-280): one per path, kept across reloads until an hour before it expires, so
+// the browser reuses its cached copy instead of downloading the file again (chat-media.js).
+const signedAttachmentUrls = new Map(); // path -> { failedAt } (failures only; good URLs live in the store)
 const signedAttachmentInflight = new Set();
+let chatMediaStore = null;
+const chatMediaUrls = () => {
+  const owner = String(memberProfile?.id || '');
+  if (!chatMediaStore || chatMediaStore.owner !== owner) {
+    let storage = null; try { storage = window.localStorage; } catch { /* blocked: memory only */ }
+    chatMediaStore = Object.assign(createSignedUrlStore({ storage, userId: owner }), { owner });
+  }
+  return chatMediaStore;
+};
 const signedAttachmentUrl = (path) => {
-  const entry = signedAttachmentUrls.get(path);
+  const store = chatMediaUrls();
+  const entry = store.get(path);
+  const failure = signedAttachmentUrls.get(path);
   const now = Date.now();
-  const failed = entry && entry.failedAt && now - entry.failedAt < 30000;
-  const usable = entry && entry.url && entry.expiresAt > now;
-  const needsRefresh = !entry || (entry.url ? entry.expiresAt - now < SIGNED_URL_REFRESH_MS : !failed);
+  const failed = !entry && failure && now - failure.failedAt < 30000;
+  const needsRefresh = entry ? entry.expiresAt - now < CHAT_MEDIA_REFRESH_MS : !failed;
   if (needsRefresh && supabase && !signedAttachmentInflight.has(path)) {
     signedAttachmentInflight.add(path);
-    supabase.storage.from('message-attachments').createSignedUrl(path, SIGNED_URL_TTL_SECONDS).then(({ data, error }) => {
-      if (error || !data?.signedUrl) { if (!usable) signedAttachmentUrls.set(path, { failedAt: Date.now() }); } else signedAttachmentUrls.set(path, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_URL_TTL_SECONDS * 1000 });
-    }).catch(() => { if (!usable) signedAttachmentUrls.set(path, { failedAt: Date.now() }); }).finally(() => {
+    supabase.storage.from('message-attachments').createSignedUrl(path, CHAT_MEDIA_TTL_SECONDS).then(({ data, error }) => {
+      if (error || !data?.signedUrl) { if (!entry) signedAttachmentUrls.set(path, { failedAt: Date.now() }); } else { signedAttachmentUrls.delete(path); store.set(path, data.signedUrl, Date.now() + CHAT_MEDIA_TTL_SECONDS * 1000); }
+    }).catch(() => { if (!entry) signedAttachmentUrls.set(path, { failedAt: Date.now() }); }).finally(() => {
       signedAttachmentInflight.delete(path);
       if (typeof renderMessages === 'function') renderMessages();
     });
   }
-  if (usable) return { url: entry.url };
+  if (entry) return { url: entry.url };
   return { pending: !failed };
 };
 const avatarImage = (image, name) => {
@@ -4068,8 +4078,11 @@ const renderMessages = () => {
     // A download button sits on every photo, video and file from our bucket (chat-download.js).
     const save = canDownloadAttachment(attachment) ? `<button type="button" class="message-download" data-attachment-download aria-label="Download ${name}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>` : '';
     const withSave = (inner) => (save ? `<span class="message-attachment-wrap">${inner}${save}</span>` : inner);
-    if (attachment.kind === 'image' || attachment.kind === 'gif') return withSave(`<a class="message-attachment message-attachment-image-link" href="${url}" target="_blank" rel="noreferrer"><img class="message-attachment-image" src="${url}" alt="${name}" loading="lazy" /></a>`);
-    if (attachment.kind === 'video') return withSave(`<video class="message-attachment-video" controls controlslist="nodownload" playsinline preload="metadata" src="${url}"></video>`);
+    // D-280: the file's path lets a redraw put back the element that already loaded it (chat-media.js restoreMedia).
+    // Videos wait for a tap (preload none): iPhones fetched whole .mov files just to read their length.
+    const mediaKey = attachment.path ? ` data-media-key="${escapeHtml(attachment.path)}"` : '';
+    if (attachment.kind === 'image' || attachment.kind === 'gif') return withSave(`<a class="message-attachment message-attachment-image-link" href="${url}" target="_blank" rel="noreferrer"><img class="message-attachment-image" src="${url}" alt="${name}" loading="lazy"${mediaKey} /></a>`);
+    if (attachment.kind === 'video') return withSave(`<video class="message-attachment-video" controls controlslist="nodownload" playsinline preload="none" src="${url}"${mediaKey}></video>`);
     return withSave(`<a class="message-attachment message-attachment-document" href="${url}" target="_blank" rel="noreferrer"><span class="message-document-icon">↗</span><span><strong>${name}</strong><small>OPEN DOCUMENT</small></span></a>`);
   };
   // Quick-share (D4). A resume message is a document card whose Open signs the sender's resume on demand; it never
@@ -4134,7 +4147,9 @@ const renderMessages = () => {
     if (openingAtLatest) requestAnimationFrame(() => { messages.scrollTop = messages.scrollHeight; chatShouldOpenAtLatest = false; });
     return;
   }
+  const loadedMedia = collectMedia(messages);   // D-280: keep photos and videos that already loaded
   messages.innerHTML = html;
+  restoreMedia(loadedMedia, messages);
   messages.__renderKey = renderKey;
   messages.__renderFirst = messages.firstChild;
   markArrivals(messages, selectedChat.id);   // D-165 N9: only bubbles new since the last render of this chat rise in
@@ -5222,6 +5237,7 @@ const logoutMember = async () => {
   crossingPaths?.stop();
   if (supabase) await supabase.auth.signOut();
   window.localStorage.removeItem('brivia-member-profile');
+  chatMediaUrls().clear();
   window.location.href = '/auth.html';
 };
 

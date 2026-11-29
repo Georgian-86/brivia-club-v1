@@ -5124,3 +5124,30 @@ bring a short line back.
   differences over all 778 live conversation pairs), and `brivia_messages_pair_created_idx (sender_id, recipient_id,
   created_at desc)`. Client: the jump button paints at most once a frame and writes only what changed.
 - **Checks.** SQL harness ALL PASSED; unit 633/633; chat-jump e2e 11/11; build.
+
+## D-280 (2026-11-29): chat photos and videos stop being downloaded again and again (Supabase cached egress)
+
+- **Ask (founder):** the Supabase org went over its Free-plan Cached Egress quota (6.5 / 5 GB in the cycle
+  24 Nov to 24 Dec; restrictions possible from 22 Dec). "fix these".
+- **Found.** Everything stored is ~113 MB, but 24 h of edge logs showed one 8.2 MB chat `.mov` fetched 115 times in full
+  plus 1,820 range requests from 12 IPs, and each ~0.37 MB chat photo 85 to 180 times. Profile photos were mostly
+  304s (public, stable URLs: fine). Causes: (1) every page load signed a new URL for each chat file (and again every
+  ~55 min), so the browser cache never matched; (2) any change to the thread (new message, receipt, reaction) rebuilt
+  every bubble with `innerHTML`, and a rebuilt `<video>` fetches its file again (iPhones read a whole `.mov` for
+  `preload="metadata"`); (3) uploads kept Storage's default `max-age=3600`.
+- **Decision (client only, no SQL).** New `site/scripts/chat-media.js`:
+  - Chat signed URLs last 24 h (was 1 h), are renewed an hour before expiry, and are saved per member in
+    localStorage (`brivia-chat-media-urls`), so a reload reuses the same URL and the browser serves its cached file.
+    Cleared on sign-out and by account deletion (`brivia-*`). Another member on the same device never reads them.
+    Trade-off accepted: a copied chat-media link works for up to 24 h instead of 1 h; only the two members of the
+    conversation can obtain one (bucket RLS unchanged).
+  - A redraw moves already loaded photos and videos (same path, tag and URL, `data-media-key`) into the new markup.
+  - Chat videos use `preload="none"`: nothing is fetched until the member taps play.
+  - New uploads to random, never-overwritten paths (chat, profile photos, posts, event posters and brochures, company
+    logos) carry `cacheControl: 31536000`. Existing files keep their one-hour header.
+- **Not done.** Chat photos were already re-encoded to 1280 px JPEG (~370 KB), so no change. Videos are not
+  transcoded (no client-side encoder). The quota already used this cycle cannot be undone: upgrading the org to Pro
+  before 22 Dec is the only sure way to avoid 402s if the restriction is applied.
+- **Checks.** unit 640/640 (7 new in `chat-media.test.mjs`); new e2e `chat-media-egress.spec.mjs` 10/10 (7 of them fail
+  on the old code); chat-download, chat-extras, chat-inbox, chat-jump, chat-share, message-actions, read-receipts e2e
+  all pass; build.
