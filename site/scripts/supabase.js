@@ -4,6 +4,7 @@ import { NOTICE_VERSION } from './notice-version.js';
 import { isPresetCoverUrl, presetCoverPath } from './preset-cover.js';
 import { createResumeApi } from './resume-file.js';
 import { compressImageOnly, compressAttachmentFiles, attachmentKind, replacedObjectPath, ImageProcessingError } from './image-compress.js';
+import { immutableUpload } from './storage-cache.js';
 
 export { ImageProcessingError, PHOTO_ERROR_MESSAGE, PHOTO_FRAMER_ERROR, compressImageOnly, compressAttachmentFiles, attachmentKind } from './image-compress.js';
 
@@ -109,7 +110,7 @@ export const uploadProfilePhoto = async (userId, file) => {
   const compressedFile = await compressImageOnly(file);
   const extension = compressedFile.type === 'image/jpeg' ? 'jpg' : (compressedFile.name.split('.').pop()?.toLowerCase() || 'bin');
   const path = `${userId}/${crypto.randomUUID()}.${extension}`;
-  const { error } = await supabase.storage.from('profile-photos').upload(path, compressedFile, { upsert: true, contentType: compressedFile.type || 'application/octet-stream' });
+  const { error } = await supabase.storage.from('profile-photos').upload(path, compressedFile, immutableUpload(compressedFile.type || 'application/octet-stream', { upsert: true }));
   // Fail visibly: never fall back to storing an inline data: URL (0003 caps photo_url at 2048 characters).
   if (error) throw new Error('Your photo could not be uploaded. Please try again.');
   return supabase.storage.from('profile-photos').getPublicUrl(path).data.publicUrl;
@@ -141,10 +142,7 @@ export const uploadMessageAttachment = async (userId, file) => {
   const processedFile = kind === 'image' ? await compressImageOnly(file) : file; // already-compressed files are not re-encoded
   const extension = messageAttachmentExtension(processedFile);
   const path = `${userId}/${crypto.randomUUID()}.${extension}`;
-  const { error } = await supabase.storage.from('message-attachments').upload(path, processedFile, {
-    upsert: false,
-    contentType: processedFile.type || 'application/octet-stream',
-  });
+  const { error } = await supabase.storage.from('message-attachments').upload(path, processedFile, immutableUpload(processedFile.type || 'application/octet-stream', { upsert: false }));
   if (error) throw error;
   // The bucket is private: the path is stored and rendered through a signed URL (no public URL exists).
   return {
@@ -166,10 +164,7 @@ export const uploadCommunityPostImage = async (userId, file) => {
   if (!supabase || !userId || !file) throw new Error('Community post uploads are not configured.');
   const processedFile = await compressImageOnly(file);
   const path = `${userId}/${crypto.randomUUID()}.jpg`;
-  const { error } = await supabase.storage.from('community-posts').upload(path, processedFile, {
-    upsert: false,
-    contentType: processedFile.type || 'image/jpeg',
-  });
+  const { error } = await supabase.storage.from('community-posts').upload(path, processedFile, immutableUpload(processedFile.type || 'image/jpeg', { upsert: false }));
   if (error) throw error;
   return {
     path,
@@ -444,7 +439,7 @@ export const uploadEventImage = async (userId, file) => {
   if (!supabase || !userId || !file) throw new Error('Event images are not configured.');
   const processedFile = await compressImageOnly(file);
   const path = `${userId}/${crypto.randomUUID()}.jpg`;
-  const { error } = await supabase.storage.from('event-posters').upload(path, processedFile, { upsert: false, contentType: processedFile.type || 'image/jpeg' });
+  const { error } = await supabase.storage.from('event-posters').upload(path, processedFile, immutableUpload(processedFile.type || 'image/jpeg', { upsert: false }));
   if (error) throw error;
   return { path, url: supabase.storage.from('event-posters').getPublicUrl(path).data.publicUrl };
 };
@@ -464,7 +459,7 @@ export const setEventBrochure = (eventId, url) => rpcCall('set_event_brochure', 
 export const uploadEventBrochure = async (userId, file) => {
   if (!supabase || !userId || !file) throw new Error('Event brochures are not configured.');
   const path = `${userId}/${crypto.randomUUID()}.pdf`;
-  const { error } = await supabase.storage.from('event-brochures').upload(path, file, { upsert: false, contentType: 'application/pdf' });
+  const { error } = await supabase.storage.from('event-brochures').upload(path, file, immutableUpload('application/pdf', { upsert: false }));
   if (error) throw error;
   return { path, url: supabase.storage.from('event-brochures').getPublicUrl(path).data.publicUrl };
 };
@@ -553,7 +548,7 @@ export const addCompany = async (userId, { name, website = '', industry = '', lo
   let logoPath = null;
   if (logo) {
     const path = `${userId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.webp`;
-    const { error } = await supabase.storage.from('company-logos').upload(path, logo, { contentType: 'image/webp', upsert: false });
+    const { error } = await supabase.storage.from('company-logos').upload(path, logo, immutableUpload('image/webp', { upsert: false }));
     if (error) return { data: null, error };
     logoPath = path;
   }
@@ -563,7 +558,7 @@ export const addCompany = async (userId, { name, website = '', industry = '', lo
 export const uploadCompanyLogo = async (userId, companyId, logo) => {
   if (!supabase || !userId || !companyId || !logo) return notConfigured();
   const path = `${userId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.webp`;
-  const up = await supabase.storage.from('company-logos').upload(path, logo, { contentType: 'image/webp', upsert: false });
+  const up = await supabase.storage.from('company-logos').upload(path, logo, immutableUpload('image/webp', { upsert: false }));
   if (up.error) return { data: null, error: up.error };
   return rpcCall('set_company_logo', { p_company: companyId, p_path: path });
 };

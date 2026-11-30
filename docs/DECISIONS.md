@@ -5124,3 +5124,15 @@ bring a short line back.
   differences over all 778 live conversation pairs), and `brivia_messages_pair_created_idx (sender_id, recipient_id,
   created_at desc)`. Client: the jump button paints at most once a frame and writes only what changed.
 - **Checks.** SQL harness ALL PASSED; unit 633/633; chat-jump e2e 11/11; build.
+
+## D-280 (2026-11-30): storage files cached for a year; the Cached Egress overage
+
+- **Found.** The org used 6.5 of the Free plan's 5 GB Cached Egress last cycle (grace period to 22 Dec 2026). No
+  Storage upload set `cacheControl`, so every member file was served with `max-age=3600` and browsers fetched the
+  same photos again every hour.
+- **Decision.** Every client upload passes `cacheControl: '31536000'` through `immutableUpload`
+  (`site/scripts/storage-cache.js`): safe because each path is new (UUID or timestamp) and never overwritten. The
+  overwritten resume keeps the default; edge-function logos on a reused path get a day. `scripts/storage-recache.mjs`
+  (service-role, dry run by default) re-uploads older member files at the same paths with the new header. Details and
+  the egress queries: `docs/STORAGE_EGRESS.md`. Whether to move to Pro is the founder's call.
+- **Checks.** Unit tests (new `storage-cache.test.mjs` guards every `.upload(` call); build.

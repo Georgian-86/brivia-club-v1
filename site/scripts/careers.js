@@ -3,6 +3,7 @@ import '../styles/fonts.css';
 import '../styles/fonts-careers.css';
 import '../styles/aura-theme.css';
 import { supabase } from './supabase.js';
+import { immutableUpload } from './storage-cache.js';
 
 const roles = {
   'Software Developer Intern': { department: 'Product & Engineering', copy: 'Help us build calm, thoughtful products that make it easier for people to discover their kind and do meaningful work together.', do: ['Build and refine product features with the team.', 'Turn ideas into clean, reliable interfaces.', 'Learn quickly, ask good questions, and ship thoughtfully.'], looking: ['Comfort with JavaScript and modern web fundamentals.', 'Curiosity for product, design, and user experience.', 'A strong bias toward learning and ownership.'], why: ['Work closely with a small, ambitious team.', 'Shape a product from the inside out.', 'Grow through real responsibility and generous feedback.'] },
@@ -39,7 +40,7 @@ form?.addEventListener('submit', async (event) => {
   submitButton.disabled = true;
   status.textContent = 'Saving your application…';
   try {
-    const { error: uploadError } = await supabase.storage.from('career-resumes').upload(resumePath, resume, { upsert: false, contentType: resume.type || resumeMime[extension] || 'application/octet-stream' });
+    const { error: uploadError } = await supabase.storage.from('career-resumes').upload(resumePath, resume, immutableUpload(resume.type || resumeMime[extension] || 'application/octet-stream', { upsert: false }));
     if (uploadError) throw uploadError;
     const { error: insertError } = await supabase.from('career_applications').insert({ role, name: String(data.get('name') || '').trim(), email: String(data.get('email') || '').trim(), linkedin_url: String(data.get('linkedin') || '').trim() || null, resume_path: resumePath, resume_name: resume.name, resume_size: resume.size });
     if (insertError) { await supabase.storage.from('career-resumes').remove([resumePath]); throw insertError; }
