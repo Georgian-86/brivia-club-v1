@@ -98,7 +98,8 @@ const storeIcon = async (admin: any, site: string, base: string, name = '') => {
       if (bytes.length > 64 && bytes.length < 300_000 && /^image\/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)$/.test(type)) {
         const ext = type.includes('png') ? 'png' : type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : type.includes('gif') ? 'gif' : 'ico';
         const path = `${base}.${ext}`;
-        const up = await admin.storage.from('company-logos').upload(path, bytes, { contentType: type, upsert: true });
+        // D-280: a day, not a year: this path is reused (upsert) when a logo is fetched again.
+        const up = await admin.storage.from('company-logos').upload(path, bytes, { contentType: type, upsert: true, cacheControl: '86400' });
         if (!up.error) return path;
       }
     } catch { /* try the next source */ }
@@ -224,7 +225,7 @@ Deno.serve(async (req) => {
             if (bytes.length > 64 && bytes.length < 300_000 && /^image\/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)/.test(type)) {
               const ext = type.includes('png') ? 'png' : type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : type.includes('gif') ? 'gif' : 'ico';
               const path = `directory/${r.id}-icon.${ext}`;
-              const up = await admin.storage.from('company-logos').upload(path, bytes, { contentType: type, upsert: true });
+              const up = await admin.storage.from('company-logos').upload(path, bytes, { contentType: type, upsert: true, cacheControl: '86400' });
               if (!up.error) logo_path = path;
             }
           } catch { /* no logo: the card shows the default mark */ }

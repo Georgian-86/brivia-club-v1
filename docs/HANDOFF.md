@@ -7,6 +7,8 @@ Update this file at the end of every session. CLAUDE.md holds the aim; this file
 
 ## 1. What is done
 
+**2026-11-30, D-280:** every Storage upload is cached for a year (was Supabase's one-hour default), after the org went over the Free plan's Cached Egress quota. Client only, plus an optional one-off `scripts/storage-recache.mjs` for older files and a one-day cache on edge-function logos (redeploy `directory`). See `docs/STORAGE_EGRESS.md`.
+
 **2026-11-19, D-274 / D-275:** "+" shows every emoji inside the message menu (Safari never showed the separate card); a second tap on Like unlikes, even while the like is saving. Client only.
 
 **2026-11-19, D-272 / D-273:** the "+" emoji card works on the live build (CSS order); a new browser no longer counts old messages as read (baseline capped at 2026-11-05, server seen times decide); a chat with someone no longer connected shows why and offers Send a request instead of a failing composer. Client only.
