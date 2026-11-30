@@ -68,3 +68,4 @@ Monthly count: November 9 of 15 (incl. Mon 30 Nov); December 5 so far.
 
 Same pattern as week 1: the post with a real photo of Golu gets 3–6x the reactions; text-only posts get almost none.
 - **Wed 2 Dec** draft (6b04860e1044eea681610e56) scheduled on 28 Nov for 8:30 AM IST.
+- **Mon 30 Nov**: published 9:30 AM IST (`urn:li:share:7533016976932315136`, https://www.linkedin.com/feed/update/urn:li:share:7533016976932315136/). First comment ~9:37 AM (id 7533018658592239617). Thu 3 Dec draft now scheduled.
