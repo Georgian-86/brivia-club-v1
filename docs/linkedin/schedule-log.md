@@ -73,3 +73,22 @@ Same pattern as week 1: the post with a real photo of Golu gets 3–6x the react
 - **Wed 2 Dec**: published 8:30 AM IST (`urn:li:share:7533726682319572993`, https://www.linkedin.com/feed/update/urn:li:share:7533726682319572993/). First comment ~8:37 AM (id 7533728446653497345). Sat 5 Dec draft now scheduled (last of week 3).
 - **Thu 3 Dec**: published 8:30 AM IST (`urn:li:share:7534089079181725696`, https://www.linkedin.com/feed/update/urn:li:share:7534089079181725696/). First comment ~8:37 AM (id 7534090757553565696).
 - **Fri 4 Dec**: published 8:30 AM IST (`urn:li:share:7534451464698634240`). First comment ~8:37 AM.
+- **Sat 5 Dec**: published 10:00 AM IST (`urn:li:share:7534836462996045824`). First comment ~10:07 AM (id 7534838122141024256). Last scheduled post; nothing queued after this.
+
+### Two-week results (Apify, 5 Dec ~10:10 AM IST; each post's 1 comment is our own link comment)
+
+| Post | Reactions | Image |
+|---|---|---|
+| Tue 24 Nov · 264 decisions | 10 | stats card |
+| Wed 25 Nov · Find my companion | 5 | none |
+| Thu 26 Nov · intern after hours | 29 | photo of Golu |
+| Fri 27 Nov · 5-second stutter | 7 | none |
+| Sat 28 Nov · Hiring switch | 15 | app screenshot |
+| Mon 30 Nov · ~3 km | 2 | none |
+| Tue 1 Dec · landing page | 5 | none |
+| Wed 2 Dec · thank-you | not retrievable (deleted or hidden?) | none |
+| Thu 3 Dec · building chat | 4 | none |
+| Fri 4 Dec · main promo | 3 | poster |
+| Sat 5 Dec · weekend question | 0 (10 min old) | none |
+
+No comments from other people on any post; no reposts.
